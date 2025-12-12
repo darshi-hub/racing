@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>3D Car Racing Game (Fixed)</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no" />
+  <style>
+    html, body { margin:0; height:100%; overflow:hidden; background:#000; }
+    canvas { display:block; }
+    #hud {
+      position:fixed; left:12px; top:12px; color:#fff; background:rgba(0,0,0,0.5);
+      padding:10px 12px; border:1px solid #555; border-radius:8px; line-height:1.4; z-index:10; font-family: sans-serif;
+    }
+    #hud .label { color:#9fd; font-weight: bold; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div><span class="label">Controls:</span> W/Up = Accel, S/Down = Brake</div>
+    <div>A/Left = Steer L, D/Right = Steer R</div>
+    <div>R = Reset • Mouse = Look Around</div>
+    <hr style="border-color:#555; opacity:0.5;">
+    <div><span class="label">Speed:</span> <span id="speed">0</span> km/h</div>
+    <div><span class="label">Gear:</span> <span id="gear">N</span></div>
+    <div><span class="label">Lap:</span> <span id="lapnum">0</span></div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    // Scene setup
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87CEEB);
+    // Add some fog for depth
+    scene.fog = new THREE.Fog(0x87CEEB, 10, 500);
+
+    const camera = new THREE.PerspectiveCamera(70, window.innerWidth/window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ antialias:true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true; // Enable shadows
+    document.body.appendChild(renderer.domElement);
+
+    // Controls
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enablePan = false;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.enableDamping = true; // Smoother camera movement
+
+    // Lights
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.6);
+    scene.add(hemiLight);
+
+    const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+    sun.position.set(50, 100, 50);
+    sun.castShadow = true;
+    // Optimize shadow map
+    sun.shadow.camera.top = 50;
+    sun.shadow.camera.bottom = -50;
+    sun.shadow.camera.left = -50;
+    sun.shadow.camera.right = 50;
+    sun.shadow.mapSize.width = 2048;
+    sun.shadow.mapSize.height = 2048;
+    scene.add(sun);
+
+    // Ground
+    const groundGeo = new THREE.PlaneGeometry(2000, 2000);
+    const groundMat = new THREE.MeshLambertMaterial({ color: 0x6aa84f });
+    const ground = new THREE.Mesh(groundGeo, groundMat);
+    ground.rotation.x = -Math.PI/2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Grid helper (makes movement easier to see)
+    const grid = new THREE.GridHelper(2000, 100, 0x558833, 0x558833);
+    scene.add(grid);
+
+    // Simple Car Group
+    const car = new THREE.Group();
+    
+    // Car Body
+    const bodyGeo = new THREE.BoxGeometry(3.6, 1.2, 1.8);
+    const bodyMat = new THREE.MeshPhongMaterial({ color: 0xff3333 }); // Red car
+    const body = new THREE.Mesh(bodyGeo, bodyMat);
+    body.position.y = 0.8; // Lift half height + wheel height
+    body.castShadow = true;
+    body.receiveShadow = true;
+    car.add(body);
+    
+    // Simple Wheels (Visual only)
+    const wheelGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.3, 16);
+    const wheelMat = new THREE.MeshLambertMaterial({ color: 0x333333 });
+    
+    function makeWheel(x, z) {
+        const w = new THREE.Mesh(wheelGeo, wheelMat);
+        w.rotation.x = Math.PI / 2; // Rotate to face sideways
+        w.position.set(x, 0.4, z);
+        w.castShadow = true;
+        car.add(w);
+    }
+    makeWheel(1.2, 0.9);  // Front Left
+    makeWheel(1.2, -0.9); // Front Right
+    makeWheel(-1.2, 0.9); // Back Left
+    makeWheel(-1.2, -0.9);// Back Right
+
+    scene.add(car);
+
+    // Game State
+    const state = { pos:new THREE.Vector3(0,0,0), yaw:0, speed:0, lap:0 };
+    const keys = {};
+
+    document.addEventListener('keydown', e=>{ keys[e.code]=true; });
+    document.addEventListener('keyup', e=>{ keys[e.code]=false; });
+
+    function resetCar(){ 
+        state.pos.set(0,0,0); 
+        state.yaw=0; 
+        state.speed=0; 
+        // Reset camera to look behind car
+        controls.reset();
+    }
+
+    function updateHUD(){
+      document.getElementById('speed').textContent = (state.speed*3.6).toFixed(0);
+      document.getElementById('gear').textContent = state.speed > 0.5 ? 'D' : (state.speed < -0.5 ? 'R' : 'N');
+      document.getElementById('lapnum').textContent = state.lap;
+    }
+
+    const clock = new THREE.Clock();
+
+    function animate(){
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+
+      // Input Handling
+      if(keys['KeyW']||keys['ArrowUp']) state.speed += 20*dt;
+      if(keys['KeyS']||keys['ArrowDown']) state.speed -= 20*dt;
+      if(keys['KeyA']||keys['ArrowLeft']) state.yaw += 2.0*dt; // Slightly tighter turning
+      if(keys['KeyD']||keys['ArrowRight']) state.yaw -= 2.0*dt;
+      if(keys['KeyR']) resetCar();
+
+      // Physics / Movement
+      state.speed *= 0.98; // Friction
+      state.pos.x += Math.cos(state.yaw)*state.speed*dt;
+      state.pos.z += Math.sin(state.yaw)*state.speed*dt;
+
+      // Update car transform
+      car.position.copy(state.pos);
+      car.rotation.y = -state.yaw;
+
+      // Camera Logic
+      // We calculate the "Ideal" chase position
+      const idealOffset = new THREE.Vector3(-10, 6, 0);
+      idealOffset.applyAxisAngle(new THREE.Vector3(0,1,0), -state.yaw);
+      idealOffset.add(state.pos);
+
+      // We update the controls target to the car
+      controls.target.copy(state.pos);
+      
+      // If the user is NOT interacting with mouse, we snap camera to chase mode
+      // Note: OrbitControls doesn't have an easy "isInteracting" flag, so we force 
+      // the camera position here. This overrides manual orbit rotation but ensures chase cam works.
+      // If you want to look around freely, remove the next line, but the camera won't follow nicely.
+      
+      // For a "Soft Follow" effect:
+      camera.position.lerp(idealOffset, 5 * dt);
+
+      controls.update(); // Required for damping
+
+      updateHUD();
+      renderer.render(scene,camera);
+    }
+    
+    // Start loop
+    animate();
+
+    window.addEventListener('resize',()=>{
+      camera.aspect=window.innerWidth/window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth,window.innerHeight);
+    });
+  </script>
+</body>
+</html>
