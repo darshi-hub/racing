@@ -144,8 +144,8 @@
       // Input Handling
       if(keys['KeyW']||keys['ArrowUp']) state.speed += 20*dt;
       if(keys['KeyS']||keys['ArrowDown']) state.speed -= 20*dt;
-      if(keys['KeyA']||keys['ArrowLeft']) state.yaw += 2.0*dt; // Slightly tighter turning
-      if(keys['KeyD']||keys['ArrowRight']) state.yaw -= 2.0*dt;
+      if(keys['KeyA']||keys['ArrowRight']) state.yaw += 2.0*dt; // Slightly tighter turning
+      if(keys['KeyD']||keys['ArrowLeft']) state.yaw -= 2.0*dt;
       if(keys['KeyR']) resetCar();
 
       // Physics / Movement
@@ -191,3 +191,4 @@
   </script>
 </body>
 </html>
+
